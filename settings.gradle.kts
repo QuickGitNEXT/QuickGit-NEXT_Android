@@ -16,10 +16,9 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "QuickGitNEXT"
+rootProject.name = "QuickGitNEXT-Android"
 
 include(":app")
-include(":desktop")
 include(":wear")
 include(":git-core")
 include(":chrome-shell")
