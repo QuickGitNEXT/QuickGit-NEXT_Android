@@ -296,6 +296,10 @@ jobs:
 
             ---
 
+            **Desktop has moved here:** https://github.com/QuickGitNEXT/QuickGit-Next_Desktop/releases
+
+            ---
+
             ### Artifacts
             - `quickgitnext-${{ needs.version.outputs.name }}.apk` — phone / tablet / Chromebook (logs are under Settings)
             - `quickgitnext-wear-${{ needs.version.outputs.name }}.apk` — Wear OS
