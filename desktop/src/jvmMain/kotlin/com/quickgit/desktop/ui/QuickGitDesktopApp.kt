@@ -1125,7 +1125,9 @@ fun RepoListScreen(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        if (chromebookMode) {
+        if (classicMode) {
+            // Rust Mode: no top toolbar — New / Open / Refresh live in the sidebar.
+        } else if (chromebookMode) {
             // Match Android tablet Chromebook: no "Repos" page title — tab label is enough.
             Row(
                 Modifier
@@ -1159,37 +1161,38 @@ fun RepoListScreen(
                     Text("Refresh")
                 }
             }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         } else {
-        UbuntuPageHeader(
-            title = "Local repositories",
-            subtitle = "Root: " + repoManager.getReposRoot().absolutePath
-        ) {
-            Button(
-                onClick = { showCreate = true },
-                enabled = !busy,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary
-                )
+            UbuntuPageHeader(
+                title = "Local repositories",
+                subtitle = "Root: " + repoManager.getReposRoot().absolutePath
             ) {
-                Icon(Icons.Default.Add, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("New repository")
+                Button(
+                    onClick = { showCreate = true },
+                    enabled = !busy,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary
+                    )
+                ) {
+                    Icon(Icons.Default.Add, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("New repository")
+                }
+                OutlinedButton(
+                    onClick = { reload() },
+                    colors = ButtonDefaults.outlinedButtonColors(
+                        contentColor = MaterialTheme.colorScheme.primary
+                    ),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
+                ) {
+                    Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Refresh")
+                }
             }
-            OutlinedButton(
-                onClick = { reload() },
-                colors = ButtonDefaults.outlinedButtonColors(
-                    contentColor = MaterialTheme.colorScheme.primary
-                ),
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Default.Refresh, null, Modifier.size(18.dp))
-                Spacer(Modifier.width(4.dp))
-                Text("Refresh")
-            }
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
-        }
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         Surface(
             modifier = Modifier
                 .weight(1f)
@@ -1646,49 +1649,53 @@ fun RepoDetailScreen(
             .fillMaxWidth()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        UbuntuPageHeader(
-            title = repoPath.substringAfterLast('/'),
-            subtitle = if (chromebookMode) null else repoPath,
-            onBack = if (chromebookMode || classicMode) null else onBack,
-            trailing = {
-                if (chromebookMode) {
-                    ChromeToolbarAction(
-                        label = "History",
-                        onClick = { setTabIndex(8) },
-                        enabled = !busy,
-                        selected = tabIndex == 8
-                    )
-                } else if (!classicMode) {
-                    OutlinedButton(
-                        onClick = { setTabIndex(8) },
-                        enabled = !busy
-                    ) {
-                        Text(
-                            "History",
-                            color = if (tabIndex == 8) MaterialTheme.colorScheme.primary
-                            else MaterialTheme.colorScheme.onSurface
+        if (classicMode) {
+            // Rust Mode: no top toolbar — History / Git Actions / sections are in the sidebar.
+        } else {
+            UbuntuPageHeader(
+                title = repoPath.substringAfterLast('/'),
+                subtitle = if (chromebookMode) null else repoPath,
+                onBack = if (chromebookMode) null else onBack,
+                trailing = {
+                    if (chromebookMode) {
+                        ChromeToolbarAction(
+                            label = "History",
+                            onClick = { setTabIndex(8) },
+                            enabled = !busy,
+                            selected = tabIndex == 8
                         )
+                    } else {
+                        OutlinedButton(
+                            onClick = { setTabIndex(8) },
+                            enabled = !busy
+                        ) {
+                            Text(
+                                "History",
+                                color = if (tabIndex == 8) MaterialTheme.colorScheme.primary
+                                else MaterialTheme.colorScheme.onSurface
+                            )
+                        }
                     }
                 }
-            }
-        ) {
-            if (chromebookMode) {
-                ChromeToolbarAction(
-                    label = "Git",
-                    onClick = { gitActionsStep = "root" },
-                    enabled = !busy
-                )
-            } else {
-                OutlinedButton(
-                    onClick = { gitActionsStep = "root" },
-                    enabled = !busy
-                ) { Text("Git Actions") }
-            }
-            if (busy) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-            }
-        } // UbuntuPageHeader actions
-        Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            ) {
+                if (chromebookMode) {
+                    ChromeToolbarAction(
+                        label = "Git",
+                        onClick = { gitActionsStep = "root" },
+                        enabled = !busy
+                    )
+                } else {
+                    OutlinedButton(
+                        onClick = { gitActionsStep = "root" },
+                        enabled = !busy
+                    ) { Text("Git Actions") }
+                }
+                if (busy) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                }
+            } // UbuntuPageHeader actions
+            Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
+        }
 
         if (gitActionsStep == "root") {
             AlertDialog(
