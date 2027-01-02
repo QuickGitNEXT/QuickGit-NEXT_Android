@@ -132,6 +132,7 @@ fun SettingsScreen(
                     WideUiMode.AUTO -> "Auto layout"
                     WideUiMode.MATERIAL -> "Material (floating nav)"
                     WideUiMode.CHROMEBOOK -> "Chromebook chrome"
+                    WideUiMode.CLASSIC -> "Rust Mode (sidebar)"
                 }
             } else {
                 when (state.phoneNavMode) {
@@ -329,7 +330,8 @@ private fun ThemesAndLayoutPopup(
                         val wideOptions = listOf(
                             WideUiMode.AUTO to "Auto (Chromebook / Googlebook → Chromebook UI; 12″+ tablet → Chromebook UI; else NEXT)",
                             WideUiMode.MATERIAL to "Material (M3 Expressive floating nav)",
-                            WideUiMode.CHROMEBOOK to "Chromebook mode (top chrome + repo tabs)"
+                            WideUiMode.CHROMEBOOK to "Chromebook mode (top chrome + repo tabs)",
+                            WideUiMode.CLASSIC to "Rust Mode (classic left sidebar, like the Rust app)"
                         )
                         wideOptions.forEach { (mode, label) ->
                             Row(

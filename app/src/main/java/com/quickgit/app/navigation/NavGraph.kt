@@ -89,11 +89,12 @@ import java.io.File
  * Root navigation graph.
  *
  * Navigation chrome:
- * - Chromebook: left [NavigationRail]
- * - Tablet / large phone (> 6.3″ diagonal): floating blurred bottom bar (all destinations)
- * - Smaller phones (≤ 6.3″): original in-screen layout
+ * - Rust Mode (WideUiMode.CLASSIC): left [NavigationRail] sidebar — matches the Rust app classic layout
+ * - Chromebook (WideUiMode.CHROMEBOOK): top chrome shell with repo tabs
+ * - Material (WideUiMode.MATERIAL / large phone): floating bottom bar
+ * - Smaller phones (≤ 6.3″): Material Classic fixed bottom nav
  *
- * Phone size: [PhoneNavMode]. Tablet/Chromebook chrome: [WideUiMode] (Settings → Layout).
+ * Phone size: [PhoneNavMode]. Tablet/Chromebook/Rust chrome: [WideUiMode] (Settings → Layout).
  */
 @Composable
 fun QuickGitNavGraph() {
@@ -140,6 +141,7 @@ fun QuickGitNavGraph() {
     // Forced CHROMEBOOK mode always uses the shell; forced NEXT opts out.
     val useChromeOsShell = when {
         wideUiMode == WideUiMode.MATERIAL -> false
+        wideUiMode == WideUiMode.CLASSIC -> false  // Rust Mode: sidebar, not Chromebook chrome
         wideUiMode == WideUiMode.CHROMEBOOK -> true
         // Hardware Chromebook / Googlebook: always top chrome (never NEXT floating nav).
         isChromebook -> true
@@ -147,7 +149,8 @@ fun QuickGitNavGraph() {
         phoneChromeMode -> true
         else -> context.shouldUseChromebookShell(wideUiMode, preferWideChrome)
     }
-    val useRail = false
+    // Rust Mode (CLASSIC): left NavigationRail sidebar — same shell as the Rust app's classic layout.
+    val useRail = wideUiMode == WideUiMode.CLASSIC
     // Floating navbar: large phones; tablets when not using ChromeOS shell
     val useFloatingBar =
         !useRail && !useChromeOsShell && (isLargePhone || (preferWideChrome && !useChromeOsShell))
