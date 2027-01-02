@@ -151,14 +151,14 @@ jobs:
           find "$WORK/pkg" -name '*.desktop' -print0 2>/dev/null | while IFS= read -r -d '' desk; do
             echo "Patching desktop entry: $desk"
             sed -i \
-              -e 's/^Name=.*/Name=QuickGitNEXT/' \
+              -e 's/^Name=.*/Name=QuickGitNEXT-jvm/' \
               -e 's/^GenericName=.*/GenericName=Git client/' \
               -e 's/^Comment=.*/Comment=Git client for GitHub and GitLab/' \
               "$desk" || true
             if grep -q '^StartupWMClass=' "$desk" 2>/dev/null; then
-              sed -i 's/^StartupWMClass=.*/StartupWMClass=QuickGitNEXT/' "$desk" || true
+              sed -i 's/^StartupWMClass=.*/StartupWMClass=QuickGitNEXT-jvm/' "$desk" || true
             else
-              echo 'StartupWMClass=QuickGitNEXT' >> "$desk" || true
+              echo 'StartupWMClass=QuickGitNEXT-jvm' >> "$desk" || true
             fi
             if ! grep -q '^StartupNotify=' "$desk" 2>/dev/null; then
               echo 'StartupNotify=true' >> "$desk" || true
@@ -169,7 +169,7 @@ jobs:
           # One stanza only: blank lines terminate the package paragraph in Debian control.
           TMP_CTRL="$(mktemp)"
           {
-            echo "Package: quickgitnext"
+            echo "Package: quickgitnext-jvm"
             echo "Version: ${DEB_VER}"
             echo "Section: devel"
             echo "Priority: optional"
@@ -190,9 +190,9 @@ jobs:
             grep -iE '^(Installed-Size|Description|Homepage):' "$CTRL" || true
             # Multi-line description body (lines starting with space) if present
             awk '/^Description:/{flag=1; next} flag && /^[A-Z][a-zA-Z-]+:/{flag=0} flag{print}' "$CTRL" || true
-            echo "Replaces: quickgitnext-desktop, quickgit-next"
-            echo "Conflicts: quickgitnext-desktop, quickgit-next"
-            echo "Breaks: quickgitnext-desktop, quickgit-next"
+            echo "Replaces: quickgitnext-jvm-desktop, quickgit-next-jvm"
+            echo "Conflicts: quickgitnext-jvm-desktop, quickgit-next-jvm"
+            echo "Breaks: quickgitnext-jvm-desktop, quickgit-next-jvm"
           } > "$TMP_CTRL"
           # Drop any blank lines to keep a single control stanza
           sed '/^[[:space:]]*$/d' "$TMP_CTRL" > "$CTRL"
@@ -203,7 +203,7 @@ jobs:
           dpkg-deb -I "$OUT" || true
           # Ubuntu App Center does not reliably upgrade local .debs — document apt path
           cat > dist/INSTALL-ubuntu.txt << EOF
-          QuickGitNEXT ${VER} — Ubuntu install / upgrade
+          QuickGitNEXT-jvm ${VER} — Ubuntu install / upgrade
           =============================================
           Ubuntu App Center often only shows "Installed" for a local .deb when
           the same package name is already present. Use apt instead:
@@ -213,8 +213,8 @@ jobs:
           That upgrades in place when Version is newer (this package is ${DEB_VER}).
 
           Check what is installed:
-            dpkg -l quickgitnext
-            apt-cache policy quickgitnext
+            dpkg -l quickgitnext-jvm
+            apt-cache policy quickgitnext-jvm
           EOF
           # strip leading spaces from heredoc content for readability
           sed -i 's/^          //' dist/INSTALL-ubuntu.txt
@@ -364,9 +364,9 @@ jobs:
 
           if ! find desktop/build -type f -name '*.AppImage' 2>/dev/null | grep -q .; then
             echo "Compose did not emit .AppImage — building one with appimagetool"
-            APP_DIR=$(find desktop/build/compose/binaries -type d \( -path '*/app/QuickGitNEXT' -o -path '*/app/quickgitnext' \) 2>/dev/null | head -n 1 || true)
+            APP_DIR=$(find desktop/build/compose/binaries -type d \( -path '*/app/QuickGitNEXT-jvm' -o -path '*/app/QuickGitNEXT' -o -path '*/app/quickgitnext' \) 2>/dev/null | head -n 1 || true)
             if [ -z "$APP_DIR" ]; then
-              APP_DIR=$(find desktop/build/compose/binaries -type d \( -name 'QuickGitNEXT' -o -name 'quickgitnext' \) 2>/dev/null | head -n 1 || true)
+              APP_DIR=$(find desktop/build/compose/binaries -type d \( -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) 2>/dev/null | head -n 1 || true)
             fi
             if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
               echo "ERROR: could not locate packaged app dir under desktop/build/compose/binaries" >&2
@@ -378,9 +378,9 @@ jobs:
             rm -rf "$STAGE"
             mkdir -p "$STAGE"
             cp -a "$APP_DIR" "$STAGE/QuickGitNEXT.AppDir"
-            BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f \( -path '*/bin/QuickGitNEXT' -o -path '*/bin/quickgitnext' \) | head -n 1 || true)
+            BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f \( -path '*/bin/QuickGitNEXT-jvm' -o -path '*/bin/QuickGitNEXT' -o -path '*/bin/quickgitnext' \) | head -n 1 || true)
             if [ -z "$BIN" ]; then
-              BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f -executable \( -name 'QuickGitNEXT' -o -name 'quickgitnext' \) | head -n 1 || true)
+              BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f -executable \( -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) | head -n 1 || true)
             fi
             if [ -z "$BIN" ]; then
               echo "ERROR: launcher not found in $APP_DIR" >&2
@@ -396,7 +396,7 @@ jobs:
             chmod +x "$STAGE/QuickGitNEXT.AppDir/AppRun"
             {
               echo "[Desktop Entry]"
-              echo "Name=QuickGitNEXT"
+              echo "Name=QuickGitNEXT-jvm"
               echo "Exec=AppRun"
               echo "Icon=quickgitnext"
               echo "Type=Application"

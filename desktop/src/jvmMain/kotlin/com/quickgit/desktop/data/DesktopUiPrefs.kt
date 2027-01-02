@@ -25,7 +25,7 @@ object DesktopUiPrefs {
      * Desktop chrome:
      * - [CHROME]   — Chromebook shell: browser tabs, Home + ☰ menu, watermark (default)
      * - [MATERIAL] — Material mode: M3 Expressive floating bottom nav shared with Android
-     * - [CLASSIC]  — classic desktop chrome, menu bar only
+     * - [CLASSIC]  — Rust Mode: persistent app/repository sidebar and open-repository tabs
      */
     enum class Mode { CHROME, MATERIAL, CLASSIC }
 

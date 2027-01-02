@@ -66,10 +66,12 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            packageName = "quickgitnext"
+            // Distinct from the Rust app (package "quickgitnext" / install dir QuickGitNEXT)
+            // so both can be installed side-by-side on Windows and Linux.
+            packageName = "QuickGitNEXT-jvm"
             packageVersion = appVer
-            description = "A GitHub Desktop-style git client for Linux, Windows and macOS"
-            copyright = "© 2025 QuickGitNEXT"
+            description = "QuickGitNEXT Kotlin/JVM desktop Git client (Compose Multiplatform)"
+            copyright = "© 2025–2027 QuickGitNEXT"
             vendor = "QuickGitNEXT"
 
             // jlink strips the JRE aggressively; JGit / Apache SSHD / networking touch
@@ -98,13 +100,21 @@ compose.desktop {
                 debMaintainer = "quickgitnext@users.noreply.github.com"
                 menuGroup = "Development"
                 appCategory = "Development"
+                // Debian/RPM package identifiers must be lowercase. The CI staging
+                // step restores the branded .desktop display name after jpackage.
+                packageName = "quickgitnext-jvm"
             }
 
             windows {
-                menuGroup = "QuickGitNEXT"
-                // Stable per-product GUID so MSI upgrades replace previous installs
-                upgradeUuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
+                // Install under Program Files\QuickGitNEXT-jvm (Rust uses Program Files\QuickGitNEXT).
+                // packageName above drives the default MSI install directory.
+                menuGroup = "QuickGitNEXT-jvm"
+                // Unique product upgrade GUID — must NOT match any Rust installer product code.
+                upgradeUuid = "b7e4c2a1-9f38-4d6e-8c15-2a9f0e7d4b63"
+                // Desktop shortcut (checked by default in the MSI)
                 shortcut = true
+                // Start Menu entry under menuGroup
+                menu = true
                 dirChooser = true
                 perUserInstall = false
                 // Windows installer / taskbar require .ico (PNG falls back to the Java penguin)
@@ -112,7 +122,9 @@ compose.desktop {
             }
 
             macOS {
-                bundleID = "com.quickgit.desktop"
+                // Distinct from any future Rust mac bundle id
+                bundleID = "com.quickgitnext.jvm.desktop"
+                packageName = "QuickGitNEXT-jvm"
             }
         }
     }

@@ -60,10 +60,9 @@ fun RepoListScreen(
     onSettings: () -> Unit,
     onCredentials: () -> Unit = onSettings,
     onNeedsAuth: () -> Unit = onCredentials,
-    // Tablet / Chromebook / desktop-window layout: the left NavigationRail already
-    // exposes Profile, Search people, and Settings (matching the Linux/Mac desktop
-    // app's RepoListScreen, which has no such menu of its own), so this screen's
-    // own account dropdown and Settings icon would be pure duplicates.
+    // Wide Rust Mode layout: the persistent sidebar already exposes Profile,
+    // Search people, Settings, and Credentials, so this screen's account dropdown
+    // and Settings icon would be duplicates.
     isDesktopLayout: Boolean = false,
     // Large phones (≥ ~6.3″) and tablets with the floating bottom navbar:
     // hide duplicate Profile / Settings / global Clone-Browse from the top bar + FAB.

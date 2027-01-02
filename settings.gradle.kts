@@ -11,8 +11,8 @@ pluginManagement {
         id("org.jetbrains.kotlin.android") version "2.1.10"
         id("org.jetbrains.kotlin.plugin.compose") version "2.1.10"
         id("org.jetbrains.compose") version "1.7.3"
-        id("com.android.application") version "8.7.2"
-        id("com.android.library") version "8.7.2"
+        id("com.android.application") version "8.9.1"
+        id("com.android.library") version "8.9.1"
     }
 }
 

@@ -57,6 +57,8 @@ fun Context.shouldUseChromebookShell(
         WideUiMode.CHROMEBOOK -> true
         // User explicitly chose Material floating nav.
         WideUiMode.MATERIAL -> false
+        // Rust Mode: persistent grouped sidebar — not Chromebook top chrome.
+        WideUiMode.CLASSIC -> false
         // AUTO: real Chromebook / Googlebook / FEATURE_PC hosts always get the top
         // chrome shell — even in a narrow freeform window (preferWideChrome false).
         // Large tablets (~12″+) keep the previous AUTO behaviour.

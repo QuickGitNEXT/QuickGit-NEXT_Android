@@ -34,17 +34,24 @@ enum class PhoneNavMode {
  * - [MATERIAL] — force Material mode: M3 Expressive floating bottom nav (phones + desktop).
  *   Formerly "NEXT" / "Tablet mode"; stored values "NEXT" and "TABLET" still read as MATERIAL.
  * - [CHROMEBOOK] — force ChromeOS top-chrome shell
+ * - [CLASSIC] — Rust Mode: grouped app/repository sidebar and open-repository tabs, matching the Rust app
  */
 enum class WideUiMode {
     AUTO,
     MATERIAL,
-    CHROMEBOOK;
+    CHROMEBOOK,
+    /** Rust Mode: grouped app/repository sidebar and open-repository tabs — matches the Rust app's classic layout. */
+    CLASSIC;
 
     companion object {
         fun fromStorage(value: String?): WideUiMode =
             // Pre-rename installs: TABLET / NEXT → Material floating nav.
-            if (value.equals("TABLET", ignoreCase = true) || value.equals("NEXT", ignoreCase = true)) MATERIAL
-            else entries.find { it.name.equals(value, ignoreCase = true) } ?: AUTO
+            // "rust" is an alias used by the Rust app's layout_mode field.
+            when {
+                value.equals("TABLET", ignoreCase = true) || value.equals("NEXT", ignoreCase = true) -> MATERIAL
+                value.equals("RUST", ignoreCase = true) || value.equals("CLASSIC", ignoreCase = true) -> CLASSIC
+                else -> entries.find { it.name.equals(value, ignoreCase = true) } ?: AUTO
+            }
     }
 }
 
