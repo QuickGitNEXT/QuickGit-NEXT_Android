@@ -364,9 +364,9 @@ jobs:
 
           if ! find desktop/build -type f -name '*.AppImage' 2>/dev/null | grep -q .; then
             echo "Compose did not emit .AppImage — building one with appimagetool"
-            APP_DIR=$(find desktop/build/compose/binaries -type d \( -path '*/app/QuickGitNEXT-jvm' -o -path '*/app/QuickGitNEXT' -o -path '*/app/quickgitnext' \) 2>/dev/null | head -n 1 || true)
+            APP_DIR=$(find desktop/build/compose/binaries -type d \( -path '*/app/quickgitnext-jvm' -o -path '*/app/QuickGitNEXT-jvm' -o -path '*/app/QuickGitNEXT' -o -path '*/app/quickgitnext' \) 2>/dev/null | head -n 1 || true)
             if [ -z "$APP_DIR" ]; then
-              APP_DIR=$(find desktop/build/compose/binaries -type d \( -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) 2>/dev/null | head -n 1 || true)
+              APP_DIR=$(find desktop/build/compose/binaries -type d \( -name 'quickgitnext-jvm' -o -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) 2>/dev/null | head -n 1 || true)
             fi
             if [ -z "$APP_DIR" ] || [ ! -d "$APP_DIR" ]; then
               echo "ERROR: could not locate packaged app dir under desktop/build/compose/binaries" >&2
@@ -378,9 +378,9 @@ jobs:
             rm -rf "$STAGE"
             mkdir -p "$STAGE"
             cp -a "$APP_DIR" "$STAGE/QuickGitNEXT.AppDir"
-            BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f \( -path '*/bin/QuickGitNEXT-jvm' -o -path '*/bin/QuickGitNEXT' -o -path '*/bin/quickgitnext' \) | head -n 1 || true)
+            BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f \( -path '*/bin/quickgitnext-jvm' -o -path '*/bin/QuickGitNEXT-jvm' -o -path '*/bin/QuickGitNEXT' -o -path '*/bin/quickgitnext' \) | head -n 1 || true)
             if [ -z "$BIN" ]; then
-              BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f -executable \( -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) | head -n 1 || true)
+              BIN=$(find "$STAGE/QuickGitNEXT.AppDir" -type f -executable \( -name 'quickgitnext-jvm' -o -name 'QuickGitNEXT-jvm' -o -name 'QuickGitNEXT' -o -name 'quickgitnext' \) | head -n 1 || true)
             fi
             if [ -z "$BIN" ]; then
               echo "ERROR: launcher not found in $APP_DIR" >&2

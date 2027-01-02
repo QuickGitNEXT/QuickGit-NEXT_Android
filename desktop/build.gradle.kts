@@ -66,9 +66,10 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Dmg, TargetFormat.Msi, TargetFormat.Deb, TargetFormat.Rpm, TargetFormat.AppImage)
-            // Distinct from the Rust app (package "quickgitnext" / install dir QuickGitNEXT)
-            // so both can be installed side-by-side on Windows and Linux.
-            packageName = "QuickGitNEXT-jvm"
+            // Distinct from the Rust app (package "quickgitnext" / install dir QuickGitNEXT).
+            // Must be lowercase: jpackage rejects uppercase for Linux .deb package names.
+            // Windows MSI installs to Program Files\quickgitnext-jvm (separate from Rust).
+            packageName = "quickgitnext-jvm"
             packageVersion = appVer
             description = "QuickGitNEXT Kotlin/JVM desktop Git client (Compose Multiplatform)"
             copyright = "© 2025–2027 QuickGitNEXT"
@@ -100,14 +101,12 @@ compose.desktop {
                 debMaintainer = "quickgitnext@users.noreply.github.com"
                 menuGroup = "Development"
                 appCategory = "Development"
-                // .desktop Name shown in app menus — distinct from the Rust binary.
-                packageName = "QuickGitNEXT-jvm"
             }
 
             windows {
-                // Install under Program Files\QuickGitNEXT-jvm (Rust uses Program Files\QuickGitNEXT).
+                // Install under Program Files\quickgitnext-jvm (Rust uses Program Files\QuickGitNEXT).
                 // packageName above drives the default MSI install directory.
-                menuGroup = "QuickGitNEXT-jvm"
+                menuGroup = "QuickGitNEXT JVM"
                 // Unique product upgrade GUID — must NOT match any Rust installer product code.
                 upgradeUuid = "b7e4c2a1-9f38-4d6e-8c15-2a9f0e7d4b63"
                 // Desktop shortcut (checked by default in the MSI)
@@ -123,7 +122,6 @@ compose.desktop {
             macOS {
                 // Distinct from any future Rust mac bundle id
                 bundleID = "com.quickgitnext.jvm.desktop"
-                packageName = "QuickGitNEXT-jvm"
             }
         }
     }
