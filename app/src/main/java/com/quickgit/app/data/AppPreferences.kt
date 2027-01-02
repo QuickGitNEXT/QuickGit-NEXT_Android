@@ -34,13 +34,13 @@ enum class PhoneNavMode {
  * - [MATERIAL] — force Material mode: M3 Expressive floating bottom nav (phones + desktop).
  *   Formerly "NEXT" / "Tablet mode"; stored values "NEXT" and "TABLET" still read as MATERIAL.
  * - [CHROMEBOOK] — force ChromeOS top-chrome shell
- * - [CLASSIC] — Rust Mode: classic left sidebar (NavigationRail) + content, matching the Rust app
+ * - [CLASSIC] — Rust Mode: grouped app/repository sidebar and open-repository tabs, matching the Rust app
  */
 enum class WideUiMode {
     AUTO,
     MATERIAL,
     CHROMEBOOK,
-    /** Rust Mode: classic left sidebar (NavigationRail) + content — matches the Rust app's classic layout. */
+    /** Rust Mode: grouped app/repository sidebar and open-repository tabs — matches the Rust app's classic layout. */
     CLASSIC;
 
     companion object {

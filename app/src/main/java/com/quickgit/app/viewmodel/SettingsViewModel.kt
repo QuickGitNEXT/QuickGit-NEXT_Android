@@ -58,7 +58,7 @@ data class SettingsUiState(
     val updateLatestName: String? = null,
     val updateNotes: String? = null,
     val updateReleasesUrl: String? = null,
-    /** Left NavigationRail layout (matches Linux desktop). Auto / Always / Never. */
+    /** Wide-device Rust Mode sidebar layout. Auto / Always / Never. */
     val phoneNavMode: PhoneNavMode = PhoneNavMode.AUTO,
     val wideUiMode: WideUiMode = WideUiMode.AUTO,
     val colorStyle: ColorStyle = ColorStyle.ACCENT,

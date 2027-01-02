@@ -105,23 +105,25 @@ fun QuickGitDesktopApp(
     onWindowDragMove: (() -> Unit)? = null,
     onWindowDragEnd: (() -> Unit)? = null
 ) {
-    // Home is always the repository workspace (list or open repo detail).
-    // Every other destination opens as an in-app popup window with a Close button.
+    // Home is the repository workspace. Chromebook/Material keep their existing
+    // destination behaviour; Rust Mode renders app tools as full-page destinations.
     var homeIsDetail by remember { mutableStateOf(false) }
     var selectedRepoPath by remember { mutableStateOf<String?>(null) }
     var popupScreen by remember { mutableStateOf<DesktopScreen?>(null) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
-    // Chromebook shell (matches Android ChromeOS mode)
+    // Desktop layout modes: Rust-style sidebar, Chromebook shell, or Material floating nav.
     var chromebookMode by remember { mutableStateOf(com.quickgit.desktop.data.DesktopUiPrefs.isChromebookMode()) }
     // Material mode: the floating bottom nav shared with Android (Settings → Appearance).
     val nextMode = remember { com.quickgit.desktop.data.DesktopUiPrefs.isNextMode() }
+    val classicMode = !chromebookMode && !nextMode
     var chromeNextTabId by remember { mutableStateOf(2L) }
     val chromeTabs = remember {
         mutableStateListOf(DesktopBrowserTab(id = 1L, title = "Repos", path = null))
     }
     var chromeActiveTabId by remember { mutableStateOf(1L) }
     var chromeSectionIndex by remember { mutableStateOf(0) }
+    var classicRefreshKey by remember { mutableStateOf(0) }
 
     fun homeScreen(): DesktopScreen =
         if (homeIsDetail && selectedRepoPath != null) DesktopScreen.RepoDetail else DesktopScreen.RepoList
@@ -149,11 +151,28 @@ fun QuickGitDesktopApp(
         homeIsDetail = true
         popupScreen = null
         onScreenChanged(DesktopScreen.RepoDetail)
+        val name = java.io.File(path).name.ifBlank { path.substringAfterLast('/') }
         if (chromebookMode) {
-            val name = java.io.File(path).name.ifBlank { path.substringAfterLast('/') }
             val idx = chromeTabs.indexOfFirst { it.id == chromeActiveTabId }
-            if (idx >= 0) {
-                chromeTabs[idx] = chromeTabs[idx].copy(path = path, title = name)
+            if (idx >= 0) chromeTabs[idx] = chromeTabs[idx].copy(path = path, title = name)
+            chromeSectionIndex = 0
+        } else if (classicMode) {
+            // Rust Mode keeps independently-opened repositories in tabs. Reuse an
+            // existing tab for the same path; otherwise replace an empty tab or add one.
+            val existing = chromeTabs.indexOfFirst { it.path == path }
+            if (existing >= 0) {
+                chromeActiveTabId = chromeTabs[existing].id
+            } else {
+                val activeIndex = chromeTabs.indexOfFirst { it.id == chromeActiveTabId }
+                val activeTab = chromeTabs.getOrNull(activeIndex)
+                if (activeTab != null && activeTab.path == null) {
+                    chromeTabs[activeIndex] = activeTab.copy(path = path, title = name)
+                } else {
+                    val id = chromeNextTabId
+                    chromeNextTabId += 1
+                    chromeTabs.add(DesktopBrowserTab(id = id, title = name, path = path))
+                    chromeActiveTabId = id
+                }
             }
             chromeSectionIndex = 0
         }
@@ -213,6 +232,7 @@ fun QuickGitDesktopApp(
             popupScreen = null
             onScreenChanged(DesktopScreen.RepoDetail)
         } else {
+            selectedRepoPath = null
             openHomeList()
         }
     }
@@ -221,6 +241,7 @@ fun QuickGitDesktopApp(
         chromeNextTabId = id + 1
         chromeTabs.add(DesktopBrowserTab(id = id, title = "Repos", path = null))
         chromeActiveTabId = id
+        selectedRepoPath = null
         chromeSectionIndex = 0
         openHomeList()
     }
@@ -230,6 +251,7 @@ fun QuickGitDesktopApp(
         if (chromeTabs.size <= 1) {
             chromeTabs[0] = chromeTabs[0].copy(title = "Repos", path = null)
             chromeActiveTabId = chromeTabs[0].id
+            selectedRepoPath = null
             openHomeList()
             return
         }
@@ -271,6 +293,7 @@ fun QuickGitDesktopApp(
     ) { padding ->
         Box(Modifier.padding(padding).fillMaxSize()) {
             val homeContent: @Composable () -> Unit = {
+                key(classicRefreshKey) {
                 if (homeIsDetail && selectedRepoPath != null) {
                     RepoDetailScreen(
                         repoPath = selectedRepoPath!!,
@@ -281,6 +304,7 @@ fun QuickGitDesktopApp(
                         onMessage = ::showMessage,
                         chromebookMode = chromebookMode,
                         nextMode = nextMode,
+                        classicMode = classicMode,
                         chromeTabIndex = chromeSectionIndex,
                         onChromeTabIndexChange = { chromeSectionIndex = it }
                     )
@@ -292,11 +316,84 @@ fun QuickGitDesktopApp(
                         onSelect = { openHomeDetail(it) },
                         onMessage = ::showMessage,
                         chromebookMode = chromebookMode,
-                        nextMode = nextMode
+                        nextMode = nextMode,
+                        classicMode = classicMode
                     )
                 }
+                }
             }
-            if (chromebookMode) {
+            if (classicMode) {
+                ClassicDesktopShell(
+                    appScreen = popupScreen,
+                    homeIsDetail = homeIsDetail,
+                    selectedRepoPath = selectedRepoPath,
+                    hasOpenRepo = selectedRepoPath != null,
+                    repoManager = repoManager,
+                    credentialStore = credentialStore,
+                    refreshSignal = classicRefreshKey,
+                    tabs = chromeTabs.toList(),
+                    activeTabId = chromeActiveTabId,
+                    sectionIndex = chromeSectionIndex,
+                    onSectionIndex = { index ->
+                        if (selectedRepoPath != null) {
+                            popupScreen = null
+                            homeIsDetail = true
+                            chromeSectionIndex = index
+                            onScreenChanged(DesktopScreen.RepoDetail)
+                        }
+                    },
+                    onNavigate = ::navigate,
+                    onRepos = { openHomeList() },
+                    onOpenRepository = {
+                        val chooser = javax.swing.JFileChooser().apply {
+                            fileSelectionMode = javax.swing.JFileChooser.DIRECTORIES_ONLY
+                            isAcceptAllFileFilterUsed = false
+                        }
+                        if (chooser.showOpenDialog(null) == javax.swing.JFileChooser.APPROVE_OPTION) {
+                            val folder = chooser.selectedFile
+                            if (folder != null && java.io.File(folder, ".git").exists()) {
+                                repoManager.addExtraRepoPath(folder.absolutePath)
+                                openHomeDetail(folder.absolutePath)
+                            } else if (folder != null) {
+                                showMessage("Selected folder is not a Git repository")
+                            }
+                        }
+                    },
+                    onNewTab = { newChromeTab() },
+                    onSelectTab = { selectChromeTab(it) },
+                    onCloseTab = { closeChromeTab(it) },
+                    onRefresh = {
+                        selectedRepoPath?.let(repoManager::invalidateStatusCache)
+                        classicRefreshKey += 1
+                        showMessage("Refreshed.")
+                    },
+                    onCloseRepository = {
+                        val active = chromeTabs.firstOrNull { it.id == chromeActiveTabId }
+                        if (active != null && active.path != null) closeChromeTab(active.id)
+                        else openHomeList()
+                    }
+                ) {
+                    when {
+                        popupScreen != null -> DesktopDestinationContent(
+                            screen = popupScreen!!,
+                            repoManager = repoManager,
+                            credentialStore = credentialStore,
+                            updateManager = updateManager,
+                            githubApi = ::githubApi,
+                            onCloned = {
+                                openHomeDetail(it)
+                                showMessage("Cloned successfully")
+                            },
+                            onMessage = ::showMessage,
+                            onOpenLogs = { navigate(DesktopScreen.Logs) },
+                            onNavigateSettings = { navigate(DesktopScreen.Settings) },
+                            onClose = { openHomeList() }
+                        )
+                        homeIsDetail && selectedRepoPath != null -> homeContent()
+                        else -> homeContent()
+                    }
+                }
+            } else if (chromebookMode) {
                 DesktopChromebookShell(
                     tabs = chromeTabs,
                     activeTabId = chromeActiveTabId,
@@ -353,7 +450,7 @@ fun QuickGitDesktopApp(
             }
 
             // ── In-app popup windows for menu destinations ──────────────────
-            popupScreen?.let { screen ->
+            if (!classicMode) popupScreen?.let { screen ->
                 Dialog(
                     onDismissRequest = { closePopup() },
                     properties = DialogProperties(
@@ -400,75 +497,380 @@ fun QuickGitDesktopApp(
                             }
                             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
                             Box(Modifier.weight(1f).fillMaxWidth().padding(12.dp)) {
-                                when (screen) {
-                                    DesktopScreen.Clone -> CloneScreen(
-                                        repoManager = repoManager,
-                                        credentialStore = credentialStore,
-                                        githubApi = githubApi(),
-                                        onCloned = {
-                                            openHomeDetail(it)
-                                            showMessage("Cloned successfully")
-                                        },
-                                        onMessage = ::showMessage
-                                    )
-                                    DesktopScreen.BrowseAccount -> BrowseAccountScreen(
-                                        credentialStore = credentialStore,
-                                        githubApi = githubApi(),
-                                        repoManager = repoManager,
-                                        onCloned = {
-                                            openHomeDetail(it)
-                                            showMessage("Cloned successfully")
-                                        },
-                                        onMessage = ::showMessage
-                                    )
-                                    DesktopScreen.Profile -> ProfileScreen(
-                                        credentialStore = credentialStore,
-                                        githubApi = githubApi(),
-                                        repoManager = repoManager,
-                                        onCloned = {
-                                            openHomeDetail(it)
-                                            showMessage("Cloned successfully")
-                                        },
-                                        onMessage = ::showMessage
-                                    )
-                                    DesktopScreen.UserSearch -> UserSearchScreen(
-                                        githubApi = githubApi(),
-                                        repoManager = repoManager,
-                                        onCloned = {
-                                            openHomeDetail(it)
-                                            showMessage("Cloned successfully")
-                                        },
-                                        onMessage = ::showMessage
-                                    )
-                                    DesktopScreen.Logs -> LogsScreen(onMessage = ::showMessage)
-                                    DesktopScreen.Settings -> SettingsScreen(
-                                        repoManager = repoManager,
-                                        credentialStore = credentialStore,
-                                        updateManager = updateManager,
-                                        onMessage = ::showMessage,
-                                        onOpenLogs = { navigate(DesktopScreen.Logs) }
-                                    )
-                                    DesktopScreen.Credentials -> CredentialsUnlockGate(
-                                        credentialStore = credentialStore,
-                                        onCancel = { closePopup() },
-                                        onMessage = ::showMessage
-                                    ) {
-                                        CredentialsScreen(
-                                            repoManager = repoManager,
-                                            credentialStore = credentialStore,
-                                            onMessage = ::showMessage
-                                        )
-                                    }
-                                    else -> {
-                                        Text("Close this window to return home.")
-                                    }
-                                }
+                                DesktopDestinationContent(
+                                    screen = screen,
+                                    repoManager = repoManager,
+                                    credentialStore = credentialStore,
+                                    updateManager = updateManager,
+                                    githubApi = ::githubApi,
+                                    onCloned = {
+                                        openHomeDetail(it)
+                                        showMessage("Cloned successfully")
+                                    },
+                                    onMessage = ::showMessage,
+                                    onOpenLogs = { navigate(DesktopScreen.Logs) },
+                                    onNavigateSettings = { navigate(DesktopScreen.Settings) },
+                                    onClose = { closePopup() }
+                                )
                             }
                         }
                     }
                 }
             }
         }
+    }
+}
+
+/**
+ * Rust Mode desktop shell: persistent app/repository navigation, native toolbar,
+ * and independently selectable open-repository tabs.
+ */
+@Composable
+private fun ClassicDesktopShell(
+    appScreen: DesktopScreen?,
+    homeIsDetail: Boolean,
+    selectedRepoPath: String?,
+    hasOpenRepo: Boolean,
+    repoManager: DesktopRepoManager,
+    credentialStore: DesktopCredentialStore,
+    refreshSignal: Int,
+    tabs: List<DesktopBrowserTab>,
+    activeTabId: Long?,
+    sectionIndex: Int,
+    onSectionIndex: (Int) -> Unit,
+    onNavigate: (DesktopScreen) -> Unit,
+    onRepos: () -> Unit,
+    onOpenRepository: () -> Unit,
+    onNewTab: () -> Unit,
+    onSelectTab: (Long) -> Unit,
+    onCloseTab: (Long) -> Unit,
+    onRefresh: () -> Unit,
+    onCloseRepository: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    var activeBranch by remember(selectedRepoPath) { mutableStateOf<String?>(null) }
+    val githubToken = credentialStore.getGithubToken() ?: credentialStore.getHttpsToken("github.com")
+    val githubAccountLabel = if (githubToken.isNullOrBlank()) null
+    else credentialStore.getHttpsUsername("github.com")?.takeIf { it.isNotBlank() } ?: "GitHub"
+    LaunchedEffect(selectedRepoPath, refreshSignal) {
+        activeBranch = selectedRepoPath?.let { path ->
+            withContext(Dispatchers.IO) { runCatching { repoManager.currentBranch(path) }.getOrNull() }
+        }
+    }
+    val appEntries = listOf(
+        Triple(Icons.Default.Folder, "Repos", DesktopScreen.RepoList),
+        Triple(Icons.Default.CloudDownload, "Clone", DesktopScreen.Clone),
+        Triple(Icons.Default.TravelExplore, "Browse", DesktopScreen.BrowseAccount),
+        Triple(Icons.Default.Search, "Search", DesktopScreen.UserSearch),
+        Triple(Icons.Default.Person, "Profiles", DesktopScreen.Profile),
+        Triple(Icons.Default.Settings, "Settings", DesktopScreen.Settings),
+        Triple(Icons.Default.VpnKey, "Credentials", DesktopScreen.Credentials)
+    )
+    val repoEntries = listOf(
+        Icons.Default.Edit to "Changes",
+        Icons.Default.FolderOpen to "Files",
+        Icons.Default.AccountTree to "Branches",
+        Icons.Default.BugReport to "Issues",
+        Icons.Default.CallMerge to "PRs",
+        Icons.Default.PlayCircle to "Actions",
+        Icons.Default.NewReleases to "Releases",
+        Icons.Default.Description to "Wiki",
+        Icons.Default.History to "History"
+    )
+    val repoName = selectedRepoPath?.let { java.io.File(it).name.ifBlank { it.substringAfterLast('/') } }
+
+    Row(
+        Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background)
+    ) {
+        Column(
+            Modifier
+                .width(208.dp)
+                .fillMaxHeight()
+                .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                .padding(horizontal = 12.dp, vertical = 14.dp)
+        ) {
+            ClassicSidebarHeading("APP")
+            appEntries.forEach { (icon, label, screen) ->
+                val selected = when (screen) {
+                    DesktopScreen.RepoList -> appScreen == null && !homeIsDetail
+                    else -> appScreen == screen ||
+                        (screen == DesktopScreen.Settings && appScreen == DesktopScreen.Logs)
+                }
+                ClassicSidebarItem(
+                    icon = icon,
+                    label = label,
+                    selected = selected,
+                    onClick = {
+                        if (screen == DesktopScreen.RepoList) onRepos() else onNavigate(screen)
+                    }
+                )
+            }
+            Spacer(Modifier.height(12.dp))
+            if (hasOpenRepo) {
+                ClassicSidebarHeading("REPOSITORY")
+                repoEntries.forEachIndexed { index, (icon, label) ->
+                    ClassicSidebarItem(
+                        icon = icon,
+                        label = label,
+                        selected = appScreen == null && homeIsDetail && sectionIndex == index,
+                        onClick = { onSectionIndex(index) }
+                    )
+                }
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                    color = MaterialTheme.colorScheme.surfaceContainer,
+                    shape = RoundedCornerShape(11.dp)
+                ) {
+                    Column(Modifier.padding(12.dp)) {
+                        Text("No repo open", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "Open a repository from Repos to unlock Changes, Branches, Files, and repository tools.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            Spacer(Modifier.height(8.dp))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 5.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    repoName ?: "No active repository",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.weight(1f).fillMaxHeight()) {
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .height(54.dp)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(horizontal = 16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
+                Spacer(Modifier.width(9.dp))
+                Text("QuickGitNEXT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                if (appScreen == DesktopScreen.Logs) {
+                    Spacer(Modifier.width(12.dp))
+                    TextButton(onClick = { onNavigate(DesktopScreen.Settings) }) { Text("Back to settings") }
+                }
+                Spacer(Modifier.width(14.dp))
+                OutlinedButton(onClick = onOpenRepository) {
+                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Open…")
+                }
+                if (selectedRepoPath != null) {
+                    Spacer(Modifier.width(6.dp))
+                    OutlinedButton(onClick = onRefresh) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text("Refresh")
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.padding(start = 8.dp)
+                    ) {
+                        Row(
+                            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                buildString {
+                                    append(repoName ?: "Repository")
+                                    activeBranch?.let { append(" · ").append(it) }
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                    TextButton(onClick = onCloseRepository) { Text("Close") }
+                }
+                Spacer(Modifier.weight(1f))
+                Text(
+                    githubAccountLabel?.let { "• $it" } ?: "○ Not signed in",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (githubAccountLabel != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
+                )
+            }
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            val openTabs = tabs.filter { it.path != null }
+            if (openTabs.isNotEmpty()) {
+                Row(
+                    Modifier
+                        .fillMaxWidth()
+                        .background(MaterialTheme.colorScheme.background)
+                        .horizontalScroll(rememberScrollState())
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    openTabs.forEach { tab ->
+                        val selected = tab.id == activeTabId
+                        Surface(
+                            shape = RoundedCornerShape(8.dp),
+                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+                            border = BorderStroke(
+                                1.dp,
+                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                                else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Row(
+                                Modifier.clickable { onSelectTab(tab.id) }.padding(start = 11.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    tab.title,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                IconButton(onClick = { onCloseTab(tab.id) }, modifier = Modifier.size(25.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(onClick = onNewTab, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)) {
+                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Open tab", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClassicSidebarHeading(label: String) {
+    Text(
+        label,
+        style = MaterialTheme.typography.labelSmall,
+        fontWeight = FontWeight.Bold,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 10.dp, top = 3.dp, bottom = 6.dp)
+    )
+}
+
+@Composable
+private fun ClassicSidebarItem(
+    icon: ImageVector,
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            icon,
+            contentDescription = label,
+            modifier = Modifier.size(19.dp),
+            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(11.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface
+        )
+    }
+}
+
+@Composable
+private fun DesktopDestinationContent(
+    screen: DesktopScreen,
+    repoManager: DesktopRepoManager,
+    credentialStore: DesktopCredentialStore,
+    updateManager: DesktopAppUpdateManager,
+    githubApi: () -> GitHubApi,
+    onCloned: (String) -> Unit,
+    onMessage: (String) -> Unit,
+    onOpenLogs: () -> Unit,
+    onNavigateSettings: () -> Unit,
+    onClose: () -> Unit = {}
+) {
+    when (screen) {
+        DesktopScreen.Clone -> CloneScreen(
+            repoManager = repoManager,
+            credentialStore = credentialStore,
+            githubApi = githubApi(),
+            onCloned = onCloned,
+            onMessage = onMessage
+        )
+        DesktopScreen.BrowseAccount -> BrowseAccountScreen(
+            credentialStore = credentialStore,
+            githubApi = githubApi(),
+            repoManager = repoManager,
+            onCloned = onCloned,
+            onMessage = onMessage
+        )
+        DesktopScreen.Profile -> ProfileScreen(
+            credentialStore = credentialStore,
+            githubApi = githubApi(),
+            repoManager = repoManager,
+            onCloned = onCloned,
+            onMessage = onMessage
+        )
+        DesktopScreen.UserSearch -> UserSearchScreen(
+            githubApi = githubApi(),
+            repoManager = repoManager,
+            onCloned = onCloned,
+            onMessage = onMessage
+        )
+        DesktopScreen.Logs -> LogsScreen(onMessage = onMessage)
+        DesktopScreen.Settings -> SettingsScreen(
+            repoManager = repoManager,
+            credentialStore = credentialStore,
+            updateManager = updateManager,
+            onMessage = onMessage,
+            onOpenLogs = onOpenLogs
+        )
+        DesktopScreen.Credentials -> CredentialsUnlockGate(
+            credentialStore = credentialStore,
+            onCancel = onClose,
+            onMessage = onMessage
+        ) {
+            CredentialsScreen(
+                repoManager = repoManager,
+                credentialStore = credentialStore,
+                onMessage = onMessage
+            )
+        }
+        else -> Text("Choose a destination from the sidebar.")
     }
 }
 
@@ -665,7 +1067,8 @@ fun RepoListScreen(
     onSelect: (String) -> Unit,
     onMessage: (String) -> Unit,
     chromebookMode: Boolean = false,
-    nextMode: Boolean = false
+    nextMode: Boolean = false,
+    classicMode: Boolean = false
 ) {
     var repos by remember { mutableStateOf(emptyList<DesktopRepoManager.LocalRepo>()) }
     var loading by remember { mutableStateOf(true) }
@@ -1129,12 +1532,13 @@ fun RepoDetailScreen(
     chromebookMode: Boolean = false,
     /** Material mode: section selection lives in the shared floating bottom bar. */
     nextMode: Boolean = false,
+    classicMode: Boolean = false,
     chromeTabIndex: Int = 0,
     onChromeTabIndexChange: (Int) -> Unit = {}
 ) {
     var localTabIndex by remember { mutableStateOf(0) }
     // Chromebook top strip and NEXT bottom bar both own section index externally.
-    val externalSectionChrome = chromebookMode || nextMode
+    val externalSectionChrome = chromebookMode || nextMode || classicMode
     val tabIndex = if (externalSectionChrome) chromeTabIndex else localTabIndex
     fun setTabIndex(i: Int) {
         if (externalSectionChrome) onChromeTabIndexChange(i) else localTabIndex = i
@@ -1212,7 +1616,7 @@ fun RepoDetailScreen(
         UbuntuPageHeader(
             title = repoPath.substringAfterLast('/'),
             subtitle = if (chromebookMode) null else repoPath,
-            onBack = if (chromebookMode) null else onBack,
+            onBack = if (chromebookMode || classicMode) null else onBack,
             trailing = {
                 if (chromebookMode) {
                     ChromeToolbarAction(
@@ -1221,7 +1625,7 @@ fun RepoDetailScreen(
                         enabled = !busy,
                         selected = tabIndex == 8
                     )
-                } else {
+                } else if (!classicMode) {
                     OutlinedButton(
                         onClick = { setTabIndex(8) },
                         enabled = !busy
@@ -1672,7 +2076,7 @@ fun RepoDetailScreen(
             )
         }
         // Ubuntu-style view switcher under the header (hidden in Chromebook shell / NEXT bar)
-        if (!chromebookMode && !nextMode) {
+        if (!chromebookMode && !nextMode && !classicMode) {
         Surface(
             color = MaterialTheme.colorScheme.surfaceContainer,
             contentColor = MaterialTheme.colorScheme.onSurface,
@@ -1703,7 +2107,7 @@ fun RepoDetailScreen(
             }
         }
         } // !chromebookMode && !nextMode internal tab strip
-        if (!chromebookMode && !nextMode) {
+        if (!chromebookMode && !nextMode && !classicMode) {
             Box(Modifier.fillMaxWidth().height(1.dp).background(MaterialTheme.colorScheme.outlineVariant))
         }
         UbuntuContentCard(modifier = Modifier.weight(1f)) {
@@ -8122,7 +8526,7 @@ fun SettingsScreen(
             null -> "Auto"
             com.quickgit.desktop.data.DesktopUiPrefs.Mode.MATERIAL -> "Material"
             com.quickgit.desktop.data.DesktopUiPrefs.Mode.CHROME -> "Chromebook"
-            com.quickgit.desktop.data.DesktopUiPrefs.Mode.CLASSIC -> "Classic"
+            com.quickgit.desktop.data.DesktopUiPrefs.Mode.CLASSIC -> "Rust Mode"
         }
         OutlinedButton(onClick = { showAppearancePopup = true }, modifier = Modifier.fillMaxWidth()) {
             Icon(Icons.Default.Palette, contentDescription = null, Modifier.size(18.dp))
@@ -8206,9 +8610,10 @@ private fun DesktopThemesAndLayoutPopup(
                 ) {
                     Text("Layout", style = MaterialTheme.typography.titleMedium)
                     Text(
-                        "NEXT: the floating bottom navigation used on Android phones and tablets. " +
-                            "Chromebook: browser tabs, Home + ☰, watermark (Android Chromebook mode). " +
-                            "Classic: menu bar only. Auto uses Chromebook.",
+                        "Material: the floating bottom navigation used on Android phones and tablets. " +
+                            "Chromebook: browser tabs, Home + ☰, and Chromebook-style page chrome. " +
+                            "Rust Mode: persistent app and repository sidebars, a repository toolbar, and open-repository tabs. " +
+                            "Auto uses Chromebook.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -8218,7 +8623,7 @@ private fun DesktopThemesAndLayoutPopup(
                             null to "Auto",
                             com.quickgit.desktop.data.DesktopUiPrefs.Mode.MATERIAL to "Material",
                             com.quickgit.desktop.data.DesktopUiPrefs.Mode.CHROME to "Chromebook",
-                            com.quickgit.desktop.data.DesktopUiPrefs.Mode.CLASSIC to "Classic"
+                            com.quickgit.desktop.data.DesktopUiPrefs.Mode.CLASSIC to "Rust Mode"
                         ).forEach { (mode, label) ->
                             FilterChip(
                                 selected = layoutSetting == mode,
