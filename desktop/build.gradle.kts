@@ -100,14 +100,9 @@ compose.desktop {
                 debMaintainer = "quickgitnext@users.noreply.github.com"
                 menuGroup = "Development"
                 appCategory = "Development"
-<<<<<<< HEAD
                 // Debian/RPM package identifiers must be lowercase. The CI staging
                 // step restores the branded .desktop display name after jpackage.
                 packageName = "quickgitnext-jvm"
-=======
-                // .desktop Name shown in app menus — distinct from the Rust binary.
-                packageName = "QuickGitNEXT-jvm"
->>>>>>> 008b1bef0f80123d65119e5ba1b91160d7237a93
             }
 
             windows {
