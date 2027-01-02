@@ -522,8 +522,9 @@ fun QuickGitDesktopApp(
 }
 
 /**
- * Rust Mode desktop shell: persistent app/repository navigation, native toolbar,
- * and independently selectable open-repository tabs.
+ * Rust Mode desktop shell: all navigation and repository actions live in the
+ * persistent sidebar. The workspace itself starts at the top edge with no toolbar
+ * or horizontal tab strip.
  */
 @Composable
 private fun ClassicDesktopShell(
@@ -578,6 +579,7 @@ private fun ClassicDesktopShell(
         Icons.Default.History to "History"
     )
     val repoName = selectedRepoPath?.let { java.io.File(it).name.ifBlank { it.substringAfterLast('/') } }
+    val openTabs = tabs.filter { it.path != null }
 
     Row(
         Modifier
@@ -586,56 +588,138 @@ private fun ClassicDesktopShell(
     ) {
         Column(
             Modifier
-                .width(208.dp)
+                .width(224.dp)
                 .fillMaxHeight()
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                .padding(horizontal = 12.dp, vertical = 14.dp)
+                .padding(horizontal = 12.dp, vertical = 12.dp)
         ) {
-            ClassicSidebarHeading("APP")
-            appEntries.forEach { (icon, label, screen) ->
-                val selected = when (screen) {
-                    DesktopScreen.RepoList -> appScreen == null && !homeIsDetail
-                    else -> appScreen == screen ||
-                        (screen == DesktopScreen.Settings && appScreen == DesktopScreen.Logs)
-                }
-                ClassicSidebarItem(
-                    icon = icon,
-                    label = label,
-                    selected = selected,
-                    onClick = {
-                        if (screen == DesktopScreen.RepoList) onRepos() else onNavigate(screen)
+            Column(
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            ) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(9.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        modifier = Modifier.size(34.dp)
+                    ) {
+                        Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        }
                     }
-                )
-            }
-            Spacer(Modifier.height(12.dp))
-            if (hasOpenRepo) {
-                ClassicSidebarHeading("REPOSITORY")
-                repoEntries.forEachIndexed { index, (icon, label) ->
+                    Spacer(Modifier.width(9.dp))
+                    Column {
+                        Text("QuickGitNEXT", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, maxLines = 1)
+                        Text("Rust Mode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+
+                Spacer(Modifier.height(12.dp))
+                ClassicSidebarHeading("APP")
+                appEntries.forEach { (icon, label, screen) ->
+                    val selected = when (screen) {
+                        DesktopScreen.RepoList -> appScreen == null && !homeIsDetail
+                        else -> appScreen == screen ||
+                            (screen == DesktopScreen.Settings && appScreen == DesktopScreen.Logs)
+                    }
                     ClassicSidebarItem(
                         icon = icon,
                         label = label,
-                        selected = appScreen == null && homeIsDetail && sectionIndex == index,
-                        onClick = { onSectionIndex(index) }
+                        selected = selected,
+                        onClick = {
+                            if (screen == DesktopScreen.RepoList) onRepos() else onNavigate(screen)
+                        }
                     )
                 }
-            } else {
-                Surface(
-                    modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainer,
-                    shape = RoundedCornerShape(11.dp)
-                ) {
-                    Column(Modifier.padding(12.dp)) {
-                        Text("No repo open", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            "Open a repository from Repos to unlock Changes, Branches, Files, and repository tools.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                ClassicSidebarItem(
+                    icon = Icons.Default.FolderOpen,
+                    label = "Open repository…",
+                    selected = false,
+                    onClick = onOpenRepository
+                )
+                if (appScreen == DesktopScreen.Logs) {
+                    ClassicSidebarItem(
+                        icon = Icons.Default.ArrowBack,
+                        label = "Back to settings",
+                        selected = false,
+                        onClick = { onNavigate(DesktopScreen.Settings) }
+                    )
+                }
+
+                Spacer(Modifier.height(14.dp))
+                ClassicSidebarHeading("OPEN REPOSITORIES")
+                if (openTabs.isEmpty()) {
+                    Text(
+                        "No repositories open",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                } else {
+                    openTabs.forEach { tab ->
+                        ClassicSidebarTab(
+                            title = tab.title,
+                            selected = tab.id == activeTabId,
+                            onSelect = { onSelectTab(tab.id) },
+                            onClose = { onCloseTab(tab.id) }
                         )
                     }
                 }
+                ClassicSidebarItem(
+                    icon = Icons.Default.Add,
+                    label = "New tab",
+                    selected = false,
+                    onClick = onNewTab
+                )
+
+                Spacer(Modifier.height(14.dp))
+                if (hasOpenRepo) {
+                    ClassicSidebarHeading("REPOSITORY")
+                    repoEntries.forEachIndexed { index, (icon, label) ->
+                        ClassicSidebarItem(
+                            icon = icon,
+                            label = label,
+                            selected = appScreen == null && homeIsDetail && sectionIndex == index,
+                            onClick = { onSectionIndex(index) }
+                        )
+                    }
+                    Spacer(Modifier.height(5.dp))
+                    ClassicSidebarItem(
+                        icon = Icons.Default.Refresh,
+                        label = "Refresh",
+                        selected = false,
+                        onClick = onRefresh
+                    )
+                    ClassicSidebarItem(
+                        icon = Icons.Default.Close,
+                        label = "Close repository",
+                        selected = false,
+                        onClick = onCloseRepository
+                    )
+                } else {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        shape = RoundedCornerShape(11.dp)
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text("No repo open", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                "Open a repository to unlock Changes, Files, Branches, and repository tools.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
             }
-            Spacer(Modifier.weight(1f))
+
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Spacer(Modifier.height(8.dp))
             Row(
@@ -644,125 +728,74 @@ private fun ClassicDesktopShell(
             ) {
                 Icon(Icons.Default.FolderOpen, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(17.dp))
                 Spacer(Modifier.width(8.dp))
-                Text(
-                    repoName ?: "No active repository",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        repoName ?: "No active repository",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (activeBranch != null) {
+                        Text(
+                            activeBranch!!,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
             }
+            Text(
+                githubAccountLabel?.let { "Signed in · $it" } ?: "Not signed in",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (githubAccountLabel != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                modifier = Modifier.padding(start = 10.dp, bottom = 3.dp)
+            )
         }
         VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .height(54.dp)
-                    .background(MaterialTheme.colorScheme.surface)
-                    .padding(horizontal = 16.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Icon(Icons.Default.Terminal, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(25.dp))
-                Spacer(Modifier.width(9.dp))
-                Text("QuickGitNEXT", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                if (appScreen == DesktopScreen.Logs) {
-                    Spacer(Modifier.width(12.dp))
-                    TextButton(onClick = { onNavigate(DesktopScreen.Settings) }) { Text("Back to settings") }
-                }
-                Spacer(Modifier.width(14.dp))
-                OutlinedButton(onClick = onOpenRepository) {
-                    Icon(Icons.Default.FolderOpen, contentDescription = null, modifier = Modifier.size(17.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text("Open…")
-                }
-                if (selectedRepoPath != null) {
-                    Spacer(Modifier.width(6.dp))
-                    OutlinedButton(onClick = onRefresh) {
-                        Icon(Icons.Default.Refresh, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Refresh")
-                    }
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainer,
-                        modifier = Modifier.padding(start = 8.dp)
-                    ) {
-                        Row(
-                            Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                buildString {
-                                    append(repoName ?: "Repository")
-                                    activeBranch?.let { append(" · ").append(it) }
-                                },
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                maxLines = 1
-                            )
-                        }
-                    }
-                    TextButton(onClick = onCloseRepository) { Text("Close") }
-                }
-                Spacer(Modifier.weight(1f))
-                Text(
-                    githubAccountLabel?.let { "• $it" } ?: "○ Not signed in",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (githubAccountLabel != null) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            val openTabs = tabs.filter { it.path != null }
-            if (openTabs.isNotEmpty()) {
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.background)
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    openTabs.forEach { tab ->
-                        val selected = tab.id == activeTabId
-                        Surface(
-                            shape = RoundedCornerShape(8.dp),
-                            color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                            border = BorderStroke(
-                                1.dp,
-                                if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                else MaterialTheme.colorScheme.outlineVariant
-                            )
-                        ) {
-                            Row(
-                                Modifier.clickable { onSelectTab(tab.id) }.padding(start = 11.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    tab.title,
-                                    style = MaterialTheme.typography.labelLarge,
-                                    color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                    maxLines = 1
-                                )
-                                IconButton(onClick = { onCloseTab(tab.id) }, modifier = Modifier.size(25.dp)) {
-                                    Icon(Icons.Default.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
-                                }
-                            }
-                        }
-                    }
-                    OutlinedButton(onClick = onNewTab, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)) {
-                        Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text("Open tab", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                content()
-            }
+        Box(Modifier.weight(1f).fillMaxHeight()) {
+            content()
+        }
+    }
+}
+
+@Composable
+private fun ClassicSidebarTab(
+    title: String,
+    selected: Boolean,
+    onSelect: () -> Unit,
+    onClose: () -> Unit
+) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(9.dp))
+            .background(if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+            .clickable(onClick = onSelect)
+            .padding(start = 10.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Icon(
+            Icons.Default.FolderOpen,
+            contentDescription = null,
+            modifier = Modifier.size(18.dp),
+            tint = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Spacer(Modifier.width(10.dp))
+        Text(
+            title,
+            modifier = Modifier.weight(1f),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            color = if (selected) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        IconButton(onClick = onClose, modifier = Modifier.size(28.dp)) {
+            Icon(Icons.Default.Close, contentDescription = "Close $title", modifier = Modifier.size(14.dp))
         }
     }
 }
@@ -8612,7 +8645,7 @@ private fun DesktopThemesAndLayoutPopup(
                     Text(
                         "Material: the floating bottom navigation used on Android phones and tablets. " +
                             "Chromebook: browser tabs, Home + ☰, and Chromebook-style page chrome. " +
-                            "Rust Mode: persistent app and repository sidebars, a repository toolbar, and open-repository tabs. " +
+                            "Rust Mode: app navigation, repository tools, actions, and open repositories in one sidebar. " +
                             "Auto uses Chromebook.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant

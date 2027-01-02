@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -955,8 +956,8 @@ fun QuickGitNavGraph() {
                 }
             }
         }
-        // Rust Mode: a persistent, grouped sidebar with app and repository navigation.
-        // Open repositories remain independently selectable in a compact tab strip.
+        // Rust Mode: all navigation and open-repository tabs live in the sidebar.
+        // The workspace starts directly at the top with no horizontal tab strip.
         useRail -> {
             val currentRepoPath = repoPathFromCurrentRoute()
                 ?: chromeRepoTabs.firstOrNull { it.id == chromeActiveTabId }?.path
@@ -974,152 +975,142 @@ fun QuickGitNavGraph() {
             Row(Modifier.fillMaxSize()) {
                 Column(
                     Modifier
-                        .width(216.dp)
+                        .width(232.dp)
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                        .padding(horizontal = 10.dp, vertical = 14.dp)
+                        .padding(horizontal = 10.dp, vertical = 12.dp)
                 ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .verticalScroll(rememberScrollState())
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(9.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(34.dp)
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 7.dp),
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                                Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Surface(
+                                shape = RoundedCornerShape(9.dp),
+                                color = MaterialTheme.colorScheme.primaryContainer,
+                                modifier = Modifier.size(34.dp)
+                            ) {
+                                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Default.Code, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                                }
+                            }
+                            Spacer(Modifier.width(9.dp))
+                            Column {
+                                Text("QuickGitNEXT", fontWeight = FontWeight.Bold, maxLines = 1)
+                                Text("Rust Mode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             }
                         }
-                        Spacer(Modifier.width(9.dp))
-                        Column {
-                            Text("QuickGitNEXT", fontWeight = FontWeight.Bold, maxLines = 1)
-                            Text("Rust Mode", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    RustSidebarHeading("APP")
-                    appItems.forEach { (icon, label, selected) ->
-                        RustSidebarItem(icon, label, selected) {
-                            val route = when (label) {
-                                "Repos" -> Dest.REPO_LIST
-                                "Clone" -> Dest.CLONE
-                                "Browse" -> Dest.BROWSE_GITHUB
-                                "Search" -> Dest.USER_SEARCH
-                                "Profiles" -> Dest.profile()
-                                "Settings" -> Dest.SETTINGS
-                                else -> Dest.CREDENTIALS
-                            }
-                            tabNavigate(route)
-                        }
-                    }
-                    Spacer(Modifier.height(12.dp))
-                    if (currentRepoPath != null) {
-                        RustSidebarHeading("REPOSITORY")
-                        val repoItems = listOf(
-                            Triple(Icons.Default.Edit, "Changes", Dest.repoDetail(currentRepoPath)),
-                            Triple(Icons.Default.FolderOpen, "Files", Dest.files(currentRepoPath)),
-                            Triple(Icons.Default.AccountTree, "Branches", Dest.branches(currentRepoPath)),
-                            Triple(Icons.Default.BugReport, "Issues", Dest.issues(currentRepoPath)),
-                            Triple(Icons.Default.CallMerge, "PRs", Dest.pullRequests(currentRepoPath)),
-                            Triple(Icons.Default.PlayCircle, "Actions", Dest.workflows(currentRepoPath)),
-                            Triple(Icons.Default.NewReleases, "Releases", Dest.releases(currentRepoPath)),
-                            Triple(Icons.Default.History, "History", Dest.history(currentRepoPath))
-                        )
-                        repoItems.forEach { (icon, label, route) ->
-                            val selected = when (label) {
-                                "Changes" -> currentRoute?.startsWith("repo_detail") == true
-                                "Files" -> isSelected("files")
-                                "Branches" -> isSelected("branches")
-                                "Issues" -> isSelected("issues")
-                                "PRs" -> isSelected("pull_requests")
-                                "Actions" -> isSelected("workflows")
-                                "Releases" -> isSelected("releases")
-                                "History" -> isSelected("history")
-                                else -> false
-                            }
+                        Spacer(Modifier.height(12.dp))
+                        RustSidebarHeading("APP")
+                        appItems.forEach { (icon, label, selected) ->
                             RustSidebarItem(icon, label, selected) {
-                                navController.navigate(route) {
-                                    launchSingleTop = true
-                                    popUpTo(Dest.repoDetail(currentRepoPath)) { inclusive = false }
+                                val route = when (label) {
+                                    "Repos" -> Dest.REPO_LIST
+                                    "Clone" -> Dest.CLONE
+                                    "Browse" -> Dest.BROWSE_GITHUB
+                                    "Search" -> Dest.USER_SEARCH
+                                    "Profiles" -> Dest.profile()
+                                    "Settings" -> Dest.SETTINGS
+                                    else -> Dest.CREDENTIALS
+                                }
+                                tabNavigate(route)
+                            }
+                        }
+
+                        Spacer(Modifier.height(14.dp))
+                        RustSidebarHeading("OPEN REPOSITORIES")
+                        chromeRepoTabs.forEach { tab ->
+                            Row(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(9.dp))
+                                    .background(if (tab.id == chromeActiveTabId) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent)
+                                    .clickable { selectChromeBrowserTab(tab.id) }
+                                    .padding(start = 10.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Icon(
+                                    Icons.Default.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                    tint = if (tab.id == chromeActiveTabId) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.width(10.dp))
+                                Text(
+                                    tab.title,
+                                    modifier = Modifier.weight(1f),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = if (tab.id == chromeActiveTabId) FontWeight.SemiBold else FontWeight.Medium,
+                                    color = if (tab.id == chromeActiveTabId) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1
+                                )
+                                IconButton(onClick = { closeChromeBrowserTab(tab.id) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
                                 }
                             }
                         }
-                    } else {
-                        Surface(
-                            modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
-                            color = MaterialTheme.colorScheme.surfaceContainer,
-                            shape = RoundedCornerShape(11.dp)
-                        ) {
-                            Column(Modifier.padding(12.dp)) {
-                                Text("No repo open", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
-                                Spacer(Modifier.height(4.dp))
-                                Text(
-                                    "Open a repository from Repos to unlock Changes, Branches, Files, and repository tools.",
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
+                        RustSidebarItem(Icons.Default.Add, "New tab", false) { newChromeBrowserTab() }
+
+                        Spacer(Modifier.height(14.dp))
+                        if (currentRepoPath != null) {
+                            RustSidebarHeading("REPOSITORY")
+                            val repoItems = listOf(
+                                Triple(Icons.Default.Edit, "Changes", Dest.repoDetail(currentRepoPath)),
+                                Triple(Icons.Default.FolderOpen, "Files", Dest.files(currentRepoPath)),
+                                Triple(Icons.Default.AccountTree, "Branches", Dest.branches(currentRepoPath)),
+                                Triple(Icons.Default.BugReport, "Issues", Dest.issues(currentRepoPath)),
+                                Triple(Icons.Default.CallMerge, "PRs", Dest.pullRequests(currentRepoPath)),
+                                Triple(Icons.Default.PlayCircle, "Actions", Dest.workflows(currentRepoPath)),
+                                Triple(Icons.Default.NewReleases, "Releases", Dest.releases(currentRepoPath)),
+                                Triple(Icons.Default.History, "History", Dest.history(currentRepoPath))
+                            )
+                            repoItems.forEach { (icon, label, route) ->
+                                val selected = when (label) {
+                                    "Changes" -> currentRoute?.startsWith("repo_detail") == true
+                                    "Files" -> isSelected("files")
+                                    "Branches" -> isSelected("branches")
+                                    "Issues" -> isSelected("issues")
+                                    "PRs" -> isSelected("pull_requests")
+                                    "Actions" -> isSelected("workflows")
+                                    "Releases" -> isSelected("releases")
+                                    "History" -> isSelected("history")
+                                    else -> false
+                                }
+                                RustSidebarItem(icon, label, selected) {
+                                    navController.navigate(route) {
+                                        launchSingleTop = true
+                                        popUpTo(Dest.repoDetail(currentRepoPath)) { inclusive = false }
+                                    }
+                                }
+                            }
+                        } else {
+                            Surface(
+                                modifier = Modifier.fillMaxWidth().padding(top = 6.dp),
+                                color = MaterialTheme.colorScheme.surfaceContainer,
+                                shape = RoundedCornerShape(11.dp)
+                            ) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text("No repo open", fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.labelLarge)
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(
+                                        "Open a repository from Repos to unlock Changes, Branches, Files, and repository tools.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
                             }
                         }
                     }
                 }
                 VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Column(Modifier.weight(1f).fillMaxHeight()) {
-                    val openTabs = chromeRepoTabs.filter { it.path != null }
-                    if (openTabs.isNotEmpty()) {
-                        Row(
-                            Modifier
-                                .fillMaxWidth()
-                                .background(MaterialTheme.colorScheme.surface)
-                                .horizontalScroll(rememberScrollState())
-                                .padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            openTabs.forEach { tab ->
-                                val selected = tab.id == chromeActiveTabId
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = if (selected) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainer,
-                                    border = BorderStroke(
-                                        1.dp,
-                                        if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
-                                        else MaterialTheme.colorScheme.outlineVariant
-                                    )
-                                ) {
-                                    Row(
-                                        Modifier.clickable { selectChromeBrowserTab(tab.id) }
-                                            .padding(start = 11.dp, end = 3.dp, top = 2.dp, bottom = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically
-                                    ) {
-                                        Text(
-                                            tab.title,
-                                            style = MaterialTheme.typography.labelLarge,
-                                            color = if (selected) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1
-                                        )
-                                        IconButton(onClick = { closeChromeBrowserTab(tab.id) }, modifier = Modifier.size(25.dp)) {
-                                            Icon(Icons.Default.Close, contentDescription = "Close ${tab.title}", modifier = Modifier.size(14.dp))
-                                        }
-                                    }
-                                }
-                            }
-                            OutlinedButton(
-                                onClick = { newChromeBrowserTab() },
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)
-                            ) {
-                                Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(15.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Open tab", style = MaterialTheme.typography.labelMedium)
-                            }
-                        }
-                        VerticalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                    }
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
-                        NavContent()
-                        AppScreenWatermark()
-                    }
+                Box(Modifier.weight(1f).fillMaxHeight()) {
+                    NavContent()
+                    AppScreenWatermark()
                 }
             }
         }
