@@ -1,5 +1,6 @@
 package com.quickgit.desktop.data
 
+import org.json.JSONArray
 import java.awt.Desktop
 import java.io.File
 import java.io.FileOutputStream
@@ -177,26 +178,33 @@ class DesktopAppUpdateManager(
         val current = currentVersion()
         val format = detectPackageFormat()
         return try {
+            // Android and desktop share one Releases page, so /releases/latest is not reliable.
             val api =
-                "https://api.github.com/repos/${DesktopAppUpdateConfig.OWNER}/${DesktopAppUpdateConfig.REPO}/releases/latest"
-            val body = httpGet(api) ?: return DesktopUpdateCheckResult.Error("Empty response from GitHub")
-            if (body.contains("\"message\"") && body.contains("Not Found")) {
+                "https://api.github.com/repos/${DesktopAppUpdateConfig.OWNER}/${DesktopAppUpdateConfig.REPO}/releases?per_page=100"
+            val list = httpGet(api) ?: return DesktopUpdateCheckResult.Error("Empty response from GitHub")
+            if (!list.trimStart().startsWith("[")) {
                 return DesktopUpdateCheckResult.UpToDate(current)
             }
-            val tag = jsonString(body, "tag_name")?.removePrefix("v")?.removePrefix("V")
-                ?: return DesktopUpdateCheckResult.Error("No tag_name in release")
+            val releases = JSONArray(list)
+            val release = (0 until releases.length())
+                .map { releases.getJSONObject(it) }
+                .filter { !it.optBoolean("draft") && !it.optBoolean("prerelease") }
+                .filter { isDesktopRelease(it.optString("tag_name"), it.optString("name")) }
+                .maxByOrNull { parseVersionCode(it.optString("tag_name")) }
+                ?: return DesktopUpdateCheckResult.UpToDate(current)
+            val tag = release.getString("tag_name").removePrefix("v").removePrefix("V")
             val latestCode = parseVersionCode(tag)
             if (latestCode <= current.versionCode) {
                 return DesktopUpdateCheckResult.UpToDate(current)
             }
-            val releaseName = jsonString(body, "name") ?: tag
-            val notes = jsonString(body, "body") ?: ""
-            val assetsBlob = extractArray(body, "assets") ?: ""
+            val releaseName = release.optString("name").ifBlank { tag }
+            val notes = if (release.isNull("body")) "" else release.optString("body")
+            val assets = release.optJSONArray("assets") ?: JSONArray()
             val suffixes = preferredAssetSuffixes(format)
             var chosenUrl: String? = null
             var chosenName: String? = null
             for (suffix in suffixes) {
-                val match = findAsset(assetsBlob, suffix)
+                val match = findAsset(assets, suffix)
                 if (match != null) {
                     chosenName = match.first
                     chosenUrl = match.second
@@ -205,7 +213,7 @@ class DesktopAppUpdateManager(
             }
             if (chosenUrl.isNullOrBlank()) {
                 return DesktopUpdateCheckResult.Error(
-                    "No ${format.label} (${suffixes.joinToString("/")}) asset on the latest release"
+                    "No ${format.label} (${suffixes.joinToString("/")}) asset on the latest desktop release"
                 )
             }
             DesktopUpdateCheckResult.Available(
@@ -471,7 +479,7 @@ class DesktopAppUpdateManager(
 
     fun openReleasePage() {
         val uri = URI(
-            "https://github.com/${DesktopAppUpdateConfig.OWNER}/${DesktopAppUpdateConfig.REPO}/releases/latest"
+            "https://github.com/${DesktopAppUpdateConfig.OWNER}/${DesktopAppUpdateConfig.REPO}/releases"
         )
         try {
             if (Desktop.isDesktopSupported()) Desktop.getDesktop().browse(uri)
@@ -520,60 +528,16 @@ class DesktopAppUpdateManager(
             return major * 1_000_000L + minor * 1_000L + patch
         }
 
-        private fun jsonString(json: String, key: String): String? {
-            val re = Pattern.compile("\"${Pattern.quote(key)}\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-            val m = re.matcher(json)
-            if (!m.find()) return null
-            return m.group(1)
-                .replace("\\n", "\n")
-                .replace("\\r", "\r")
-                .replace("\\t", "\t")
-                .replace("\\\"", "\"")
-                .replace("\\\\", "\\")
-        }
-
-        private fun extractArray(json: String, key: String): String? {
-            val idx = json.indexOf("\"$key\"")
-            if (idx < 0) return null
-            val bracket = json.indexOf('[', idx)
-            if (bracket < 0) return null
-            var depth = 0
-            for (i in bracket until json.length) {
-                when (json[i]) {
-                    '[' -> depth++
-                    ']' -> {
-                        depth--
-                        if (depth == 0) return json.substring(bracket, i + 1)
-                    }
-                }
-            }
-            return null
-        }
+        /** Desktop releases are tagged V2.7.0D (older: D2.7.0) or titled "...desktop...". */
+        private fun isDesktopRelease(tag: String, title: String): Boolean =
+            Regex("""^([Vv]\d.*[Dd]|D\d.*)$""").matches(tag) ||
+                title.contains("desktop", ignoreCase = true)
 
         /** Returns (name, browser_download_url) for first asset ending with [suffix]. */
-        private fun findAsset(assetsJson: String, suffix: String): Pair<String, String>? {
-            val nameRe = Pattern.compile("\"name\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-            val urlRe = Pattern.compile("\"browser_download_url\"\\s*:\\s*\"((?:\\\\.|[^\"\\\\])*)\"")
-            var searchFrom = 0
-            while (searchFrom < assetsJson.length) {
-                val nm = nameRe.matcher(assetsJson)
-                if (!nm.find(searchFrom)) break
-                val name = nm.group(1)
-                val afterName = nm.end()
-                val um = urlRe.matcher(assetsJson)
-                if (!um.find(afterName)) {
-                    searchFrom = afterName
-                    continue
-                }
-                val url = um.group(1)
-                val nextName = nameRe.matcher(assetsJson)
-                val nextNamePos = if (nextName.find(afterName)) nextName.start() else assetsJson.length
-                if (um.start() < nextNamePos && name.endsWith(suffix, ignoreCase = true)) {
-                    return name to url
-                }
-                searchFrom = afterName
-            }
-            return null
-        }
+        private fun findAsset(assets: JSONArray, suffix: String): Pair<String, String>? =
+            (0 until assets.length())
+                .map { assets.getJSONObject(it) }
+                .firstOrNull { it.optString("name").endsWith(suffix, ignoreCase = true) }
+                ?.let { it.getString("name") to it.getString("browser_download_url") }
     }
 }

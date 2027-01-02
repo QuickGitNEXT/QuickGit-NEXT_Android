@@ -211,9 +211,9 @@ class AppUpdateManager(
     /**
      * Prefer the production phone APK over debug/wear builds.
      * Release assets look like:
-     *   quickgitnext-x.y.z.apk          ← phone release (wanted)
+     *   QuickGitNEXT-jvm-android-x.y.z.apk      ← phone release (wanted)
      *   quickgitnext-x.y.z-debug.apk    ← older releases only (skip)
-     *   quickgitnext-wear-x.y.z.apk     ← Wear OS (skip)
+     *   QuickGitNEXT-jvm-android-wear-x.y.z.apk ← Wear OS (skip)
      */
     private fun pickPhoneReleaseApk(assets: List<ReleaseAsset>): ReleaseAsset? {
         val apks = assets.filter { it.name.endsWith(".apk", ignoreCase = true) }
@@ -235,7 +235,7 @@ class AppUpdateManager(
 
     /**
      * True for Android phone/Chromebook (+Wear) releases under the split workflow
-     * (tag `A2.4.9`, title `QuickGitNEXT Android 2.4.9`) or legacy combined releases
+     * (tag `V2.7.0A`, title `QuickGitNEXT-jvm-android 2.7.0`) or legacy combined releases
      * that ship a phone APK. Desktop-only (`D*`) releases are excluded.
      */
     private fun isAndroidAppRelease(release: Release): Boolean {
@@ -256,17 +256,14 @@ class AppUpdateManager(
         }
     }
 
+    /** "V2.7.0A", "v2.4.8" or "QuickGitNEXT-jvm-android 2.7.0" -> the bare version. */
     private fun normalizeVersionName(raw: String): String {
-        var s = raw.trim()
-        // "QuickGitNEXT Android 2.4.9" / "QuickGitNEXT Desktop 2.4.9" / "QuickGitNEXT 2.4.9"
-        s = s.removePrefix("QuickGitNEXT").trim()
-        s = s.removePrefix("Android").trim()
-        s = s.removePrefix("Desktop").trim()
-        // Split workflow tags: A2.4.9 / D2.4.9, plus legacy v2.4.9
-        if (s.length >= 2 && (s[0] == 'A' || s[0] == 'D' || s[0] == 'a' || s[0] == 'd') && s[1].isDigit()) {
-            s = s.substring(1)
+        val s = raw.trim()
+        val match = Regex("""\d+(\.\d+)+(-[\w.]+)?""").find(s)
+        if (match != null) {
+            // Drop a channel suffix that directly follows a pre-release tag (2.7.0-beta.1A).
+            return match.value.removeSuffix("A").removeSuffix("D")
         }
-        s = s.removePrefix("v").trim()
         return s.ifBlank { "0.0.0" }
     }
 
